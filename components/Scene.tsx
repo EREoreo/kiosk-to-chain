@@ -1,208 +1,30 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { productById, productsForStage } from '@/engine/data';
+import { productById } from '@/engine/data';
 import type { Customer, GameState, StageId } from '@/engine/types';
+import { drawPerson, glow, iso, type P } from './scene/draw';
+import { makeLayout, type Layout } from './scene/layout';
+import { drawBackdrop, drawCounter, drawCrates, drawFridge, drawGondola, drawLamps, drawPlant, drawRoomShell, drawVignette } from './scene/interior';
+import {
+  drawFreezer,
+  drawGacha,
+  drawKioskBuilding,
+  drawKioskGround,
+  drawKioskSky,
+  drawPole,
+  drawSign,
+  drawStreetLamp,
+  drawTreeBack,
+  drawVending,
+  kioskDepths,
+  type Light,
+} from './scene/kiosk';
 
 /*
- * Изометрическая пиксельная сцена. Всё рисуется кодом, без внешних ассетов.
- * Сетка: x вправо-вниз, y влево-вниз. Тайл 2:1.
+ * Пиксельная изометрическая сцена. Всё рисуется кодом, без внешних ассетов.
+ * Ларёк — вечерняя улица; магазин и сеть — диорама торгового зала.
  */
-
-const W = 480;
-const H = 270;
-
-type P = { x: number; y: number };
-
-interface Layout {
-  stage: StageId;
-  tw: number;
-  th: number;
-  cols: number;
-  rows: number;
-  wall: number;
-  ox: number;
-  oy: number;
-  pids: string[];
-  aisleX: number;
-  corridorY: number;
-  entrance: P;
-  exit: P;
-  counter: { gx: number; gy: number; w: number; d: number; h: number };
-  cashier: P;
-}
-
-const SKINS = ['#f6d1b0', '#e2a77a', '#b97a52', '#8a5536'];
-const HAIRS = ['#3b2a20', '#6b3e26', '#d9a15b', '#e8d27a', '#8c8c8c', '#a33b2a'];
-const SHIRTS = ['#e0604f', '#4f86c6', '#6fb55a', '#e89a3c', '#9466b8', '#3fa391', '#d6577e', '#f2c94c'];
-const PANTS = ['#3d4a73', '#4a3b33', '#5c5c66', '#2f5d50'];
-
-function makeLayout(stage: StageId): Layout {
-  const pids = productsForStage(stage).map((p) => p.id);
-  const kiosk = stage === 'kiosk';
-  const tw = kiosk ? 48 : 40;
-  const th = tw / 2;
-  const cols = Math.max(pids.length + 1, 4);
-  const rows = kiosk ? 4 : 6;
-  const wall = kiosk ? 64 : 58;
-  const ox = Math.round(W / 2 + ((rows - cols) * tw) / 4);
-  const totalH = wall + ((cols + rows) * th) / 2;
-  const oy = Math.round((H - totalH) / 2 + wall + (kiosk ? -6 : 2));
-  return {
-    stage,
-    tw,
-    th,
-    cols,
-    rows,
-    wall,
-    ox,
-    oy,
-    pids,
-    aisleX: cols - 1.2,
-    corridorY: 1.55,
-    entrance: kiosk ? { x: cols + 1.5, y: rows + 1.2 } : { x: cols - 0.7, y: rows + 0.4 },
-    exit: { x: cols + 6, y: rows + 0.6 },
-    counter: kiosk ? { gx: 0.25, gy: rows - 0.85, w: cols - 0.9, d: 0.6, h: 18 } : { gx: 0.4, gy: rows - 2.7, w: 2.2, d: 0.75, h: 18 },
-    cashier: kiosk ? { x: 1.6, y: rows - 1.45 } : { x: 1.5, y: rows - 3.15 },
-  };
-}
-
-function iso(L: Layout, x: number, y: number, z = 0): P {
-  return { x: L.ox + ((x - y) * L.tw) / 2, y: L.oy + ((x + y) * L.th) / 2 - z };
-}
-
-function slot(L: Layout, i: number): P {
-  if (L.stage === 'kiosk') return { x: 1.3 + i * 0.75, y: L.rows + 0.55 };
-  return { x: 1.5 + i * 0.72, y: L.rows - 1.25 };
-}
-
-function spot(L: Layout, pid: string, id: number): P {
-  const i = Math.max(0, L.pids.indexOf(pid));
-  const j = ((id * 37) % 7) / 7 - 0.5;
-  if (L.stage === 'kiosk') {
-    // У ларька лишние покупатели ждут снаружи, кучкой
-    return { x: L.cols + 0.6 + j * 0.8, y: L.rows + 1.6 + (((id * 13) % 5) / 5) * 0.8 };
-  }
-  return { x: i + 0.5 + j * 0.35, y: 1.2 + Math.abs(j) * 0.3 };
-}
-
-/* ---------- примитивы ---------- */
-
-function poly(ctx: CanvasRenderingContext2D, pts: P[], fill: string, stroke?: string) {
-  ctx.beginPath();
-  ctx.moveTo(Math.round(pts[0].x), Math.round(pts[0].y));
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(Math.round(pts[i].x), Math.round(pts[i].y));
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  if (stroke) {
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-}
-
-interface BoxColors { top: string; left: string; right: string }
-
-function box(ctx: CanvasRenderingContext2D, L: Layout, gx: number, gy: number, w: number, d: number, h: number, c: BoxColors, z = 0) {
-  const A = iso(L, gx, gy, z);
-  const B = iso(L, gx + w, gy, z);
-  const C = iso(L, gx + w, gy + d, z);
-  const D = iso(L, gx, gy + d, z);
-  const up = (p: P) => ({ x: p.x, y: p.y - h });
-  poly(ctx, [D, C, up(C), up(D)], c.left);
-  poly(ctx, [B, C, up(C), up(B)], c.right);
-  poly(ctx, [up(A), up(B), up(C), up(D)], c.top);
-  ctx.beginPath();
-  for (const [i, p] of [up(A), up(B), B, C, D, up(D)].entries()) {
-    if (i === 0) ctx.moveTo(Math.round(p.x) + 0.5, Math.round(p.y) + 0.5);
-    else ctx.lineTo(Math.round(p.x) + 0.5, Math.round(p.y) + 0.5);
-  }
-  ctx.closePath();
-  ctx.strokeStyle = 'rgba(52,32,20,0.65)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  // светлое ребро
-  ctx.beginPath();
-  ctx.moveTo(Math.round(up(C).x) + 0.5, Math.round(up(C).y) + 0.5);
-  ctx.lineTo(Math.round(C.x) + 0.5, Math.round(C.y) + 0.5);
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-  ctx.stroke();
-}
-
-function shadow(ctx: CanvasRenderingContext2D, s: P, rx = 6, ry = 3) {
-  ctx.fillStyle = 'rgba(40,25,15,0.22)';
-  ctx.beginPath();
-  ctx.ellipse(Math.round(s.x), Math.round(s.y), rx, ry, 0, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-interface PersonOpts {
-  bag?: string | null;
-  carry?: boolean;
-  apron?: boolean;
-  cap?: string;
-  flip?: boolean;
-  alpha?: number;
-}
-
-function drawPerson(ctx: CanvasRenderingContext2D, s: P, look: number, frame: number, moving: boolean, o: PersonOpts = {}) {
-  ctx.globalAlpha = o.alpha ?? 1;
-  shadow(ctx, s);
-  const x = Math.round(s.x) - 5;
-  const bob = moving ? frame % 2 : 0;
-  const y = Math.round(s.y) - 24 - bob;
-  const r = (xx: number, yy: number, w: number, h: number, c: string) => {
-    ctx.fillStyle = c;
-    ctx.fillRect(x + xx, y + yy, w, h);
-  };
-  const skin = SKINS[look % SKINS.length];
-  const hair = HAIRS[(look >> 2) % HAIRS.length];
-  const shirt = SHIRTS[(look >> 4) % SHIRTS.length];
-  const pants = PANTS[(look >> 7) % PANTS.length];
-  const step = moving ? frame % 2 : 0;
-  // ноги
-  r(2, 17, 3, step ? 6 : 7, pants);
-  r(6, 17, 3, step ? 7 : 6, pants);
-  r(2, 23 - (step ? 1 : 0), 3, 1, '#2b1d14');
-  r(6, 23 - (step ? 0 : 1), 3, 1, '#2b1d14');
-  // тело
-  r(1, 9, 9, 9, shirt);
-  r(1, 9, 9, 1, 'rgba(255,255,255,0.25)');
-  r(0, 10, 1, 6, shirt);
-  r(10, 10, 1, 6, shirt);
-  r(0, 16, 1, 1, skin);
-  r(10, 16, 1, 1, skin);
-  if (o.apron) {
-    r(3, 11, 5, 7, '#fff4dc');
-    r(5, 9, 1, 2, '#fff4dc');
-  }
-  // голова
-  r(2, 2, 7, 7, skin);
-  r(2, 1, 7, 3, hair);
-  r(o.flip ? 8 : 1, 2, 2, 4, hair);
-  if (o.cap) {
-    r(1, 0, 9, 2, o.cap);
-    r(o.flip ? -1 : 8, 2, 3, 1, o.cap);
-  }
-  const ex = o.flip ? 3 : 4;
-  r(ex, 5, 1, 1, '#2b1d14');
-  r(ex + 3, 5, 1, 1, '#2b1d14');
-  r(ex + 1, 7, 2, 1, 'rgba(150,60,50,0.5)');
-  if (o.bag) {
-    r(9, 12, 5, 6, '#e9c896');
-    r(9, 12, 5, 1, '#c99c5e');
-    r(10, 14, 3, 2, o.bag);
-  }
-  if (o.carry) {
-    r(-1, 7, 13, 9, '#c28a52');
-    r(-1, 7, 13, 1, '#e0b07a');
-    r(4, 7, 3, 9, '#e8d6a8');
-  }
-  ctx.globalAlpha = 1;
-}
-
-/* ---------- акторы ---------- */
 
 type ActorState = 'enter' | 'browse' | 'toQueue' | 'queue' | 'leave' | 'courierIn' | 'courierDrop' | 'courierOut';
 
@@ -226,13 +48,19 @@ interface Actor {
   t: number;
 }
 
-interface Floater { s: P; text: string; color: string; t: number }
+interface Floater {
+  s: P;
+  text: string;
+  color: string;
+  t: number;
+}
 
 const SPEED = 0.05;
+const QUEUE_VISIBLE = 7;
 
 function routeToShelf(L: Layout, from: P, to: P): P[] {
   if (L.stage === 'kiosk') return [to];
-  return [{ x: L.aisleX, y: from.y > L.rows - 1 ? L.rows - 0.4 : from.y }, { x: L.aisleX, y: L.corridorY }, { x: to.x, y: L.corridorY }, to];
+  return [{ x: L.aisleX, y: from.y > L.rows - 1 ? L.rows - 0.45 : from.y }, { x: L.aisleX, y: L.corridorY }, { x: to.x, y: L.corridorY }, to];
 }
 
 function routeToQueue(L: Layout, from: P, to: P): P[] {
@@ -241,273 +69,37 @@ function routeToQueue(L: Layout, from: P, to: P): P[] {
 }
 
 function routeOut(L: Layout, from: P): P[] {
-  if (L.stage === 'kiosk') return [{ x: from.x, y: L.rows + 1.3 }, L.exit];
-  return [{ x: from.x, y: L.rows - 0.4 }, L.entrance, { x: L.entrance.x + 1, y: L.rows + 1.2 }, L.exit];
+  if (L.stage === 'kiosk') return [{ x: from.x, y: 3.3 }, L.exit];
+  return [{ x: from.x, y: L.rows - 0.45 }, { x: L.cols - 0.6, y: L.rows - 0.45 }, L.entrance, L.exit];
 }
 
-/* ---------- окружение ---------- */
-
-function noise(i: number) {
-  const s = Math.sin(i * 12.9898) * 43758.5453;
-  return s - Math.floor(s);
-}
-
-function drawGround(ctx: CanvasRenderingContext2D, L: Layout) {
-  ctx.fillStyle = '#9cc96b';
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#8cbb5e';
-  for (let i = 0; i < 260; i++) ctx.fillRect(Math.floor(noise(i) * W), Math.floor(noise(i + 999) * H), 2, 1);
-  ctx.fillStyle = '#b4da82';
-  for (let i = 0; i < 120; i++) ctx.fillRect(Math.floor(noise(i + 333) * W), Math.floor(noise(i + 777) * H), 1, 1);
-  // тротуар вокруг здания
-  for (let gx = -2; gx < L.cols + 4; gx++) {
-    for (let gy = -2; gy < L.rows + 3; gy++) {
-      const inside = gx >= 0 && gx < L.cols && gy >= 0 && gy < L.rows;
-      if (inside) continue;
-      const near = gx >= -1 && gx <= L.cols + 1 && gy >= -1 && gy <= L.rows + 1;
-      const road = gy >= L.rows + 2 || gx >= L.cols + 3;
-      if (!near && !road) continue;
-      const A = iso(L, gx, gy);
-      const B = iso(L, gx + 1, gy);
-      const C = iso(L, gx + 1, gy + 1);
-      const D = iso(L, gx, gy + 1);
-      const col = road ? ((gx + gy) % 2 ? '#7d7a7f' : '#86838a') : (gx + gy) % 2 ? '#d9cfbd' : '#cfc4b0';
-      poly(ctx, [A, B, C, D], col);
-    }
-  }
-}
-
-function drawTree(ctx: CanvasRenderingContext2D, L: Layout, gx: number, gy: number, frame: number) {
-  const s = iso(L, gx, gy);
-  shadow(ctx, s, 12, 5);
-  ctx.fillStyle = '#7a4d2c';
-  ctx.fillRect(Math.round(s.x) - 2, Math.round(s.y) - 14, 4, 14);
-  const sway = Math.sin(frame / 40 + gx) * 0.8;
-  const cx = Math.round(s.x + sway);
-  const cy = Math.round(s.y) - 22;
-  const blob = (dx: number, dy: number, r: number, c: string) => {
-    ctx.fillStyle = c;
-    ctx.beginPath();
-    ctx.arc(cx + dx, cy + dy, r, 0, Math.PI * 2);
-    ctx.fill();
+function newCustomer(L: Layout, c: Customer, delay: number): Actor {
+  const target = L.spot(c.productId, c.id);
+  return {
+    id: c.id,
+    kind: 'customer',
+    look: c.look,
+    pos: { ...L.entrance },
+    path: routeToShelf(L, L.entrance, target),
+    state: 'enter',
+    wait: 0,
+    delay,
+    bag: null,
+    carry: false,
+    auto: false,
+    productId: c.productId,
+    qty: c.qty,
+    slotIndex: -1,
+    flip: true,
+    moving: false,
+    t: 0,
   };
-  blob(0, 2, 11, '#4f8f3a');
-  blob(-5, -2, 8, '#5fa346');
-  blob(5, -4, 8, '#5fa346');
-  blob(0, -8, 7, '#72b854');
-  blob(-3, -9, 3, '#8fd06a');
 }
 
-function drawLamp(ctx: CanvasRenderingContext2D, L: Layout, gx: number, gy: number, lit: number) {
-  const s = iso(L, gx, gy);
-  shadow(ctx, s, 4, 2);
-  ctx.fillStyle = '#3f3a44';
-  ctx.fillRect(Math.round(s.x) - 1, Math.round(s.y) - 34, 2, 34);
-  ctx.fillRect(Math.round(s.x) - 3, Math.round(s.y) - 36, 6, 3);
-  ctx.fillStyle = lit > 0.3 ? '#ffe9a0' : '#d8d3c4';
-  ctx.fillRect(Math.round(s.x) - 2, Math.round(s.y) - 33, 4, 3);
-  if (lit > 0.3) {
-    const g = ctx.createRadialGradient(s.x, s.y - 30, 1, s.x, s.y - 30, 26);
-    g.addColorStop(0, `rgba(255,230,150,${0.45 * lit})`);
-    g.addColorStop(1, 'rgba(255,230,150,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(s.x - 26, s.y - 56, 52, 52);
-  }
+function edgeAlpha(L: Layout, p: P) {
+  const out = Math.max(0, p.x - L.cols, p.y - L.rows);
+  return Math.max(0, 1 - out * 1.6);
 }
-
-const THEMES: Record<StageId, { floorA: string; floorB: string; wallL: string; wallR: string; trim: string; base: string; sign: string; signText: string }> = {
-  kiosk: { floorA: '#d6a66e', floorB: '#c9965f', wallL: '#5f9c74', wallR: '#73b388', trim: '#e8f1d8', base: '#3f6b51', sign: '#2f3b4a', signText: '#ffd75e' },
-  shop: { floorA: '#efe2c6', floorB: '#e2d1ae', wallL: '#e3bf8c', wallR: '#f1d3a4', trim: '#fff5e0', base: '#a8774a', sign: '#7a3f2a', signText: '#ffe7a8' },
-  chain: { floorA: '#e8edf2', floorB: '#d6dee8', wallL: '#c9533c', wallR: '#e2694e', trim: '#fff3e8', base: '#7d2f22', sign: '#ffffff', signText: '#c9533c' },
-};
-
-function drawRoom(ctx: CanvasRenderingContext2D, L: Layout, signText: string, lit: number) {
-  const T = THEMES[L.stage];
-  // пол
-  for (let gx = 0; gx < L.cols; gx++) {
-    for (let gy = 0; gy < L.rows; gy++) {
-      const A = iso(L, gx, gy);
-      const B = iso(L, gx + 1, gy);
-      const C = iso(L, gx + 1, gy + 1);
-      const D = iso(L, gx, gy + 1);
-      poly(ctx, [A, B, C, D], (gx + gy) % 2 ? T.floorA : T.floorB);
-      if (L.stage === 'kiosk') {
-        ctx.strokeStyle = 'rgba(120,70,30,0.25)';
-        ctx.beginPath();
-        ctx.moveTo(Math.round(D.x), Math.round(D.y));
-        ctx.lineTo(Math.round(C.x), Math.round(C.y));
-        ctx.stroke();
-      }
-    }
-  }
-  // коврик у входа
-  if (L.stage !== 'kiosk') {
-    const gx = L.cols - 1.2;
-    const gy = L.rows - 0.9;
-    poly(ctx, [iso(L, gx, gy), iso(L, gx + 0.9, gy), iso(L, gx + 0.9, gy + 0.8), iso(L, gx, gy + 0.8)], '#b5493b');
-  }
-  const O = iso(L, 0, 0);
-  const R = iso(L, L.cols, 0);
-  const Lf = iso(L, 0, L.rows);
-  const up = (p: P, h: number) => ({ x: p.x, y: p.y - h });
-  // левая стена
-  poly(ctx, [O, Lf, up(Lf, L.wall), up(O, L.wall)], T.wallL);
-  // правая стена
-  poly(ctx, [O, R, up(R, L.wall), up(O, L.wall)], T.wallR);
-  // обои / доски
-  ctx.save();
-  ctx.globalAlpha = 0.12;
-  for (let i = 1; i < L.cols * 2; i++) {
-    const a = iso(L, i / 2, 0);
-    ctx.strokeStyle = '#000';
-    ctx.beginPath();
-    ctx.moveTo(Math.round(a.x) + 0.5, Math.round(a.y));
-    ctx.lineTo(Math.round(a.x) + 0.5, Math.round(a.y - L.wall));
-    ctx.stroke();
-  }
-  ctx.restore();
-  // плинтус
-  poly(ctx, [O, R, up(R, 4), up(O, 4)], T.base);
-  poly(ctx, [O, Lf, up(Lf, 4), up(O, 4)], T.base);
-  // верхняя кромка
-  poly(ctx, [up(O, L.wall), up(R, L.wall), up(R, L.wall + 4), up(O, L.wall + 4)], T.trim);
-  poly(ctx, [up(O, L.wall), up(Lf, L.wall), up(Lf, L.wall + 4), up(O, L.wall + 4)], T.trim);
-  // окна на левой стене
-  const winColor = lit > 0.45 ? '#ffe6a3' : '#bfe4f2';
-  for (let gy = 1; gy < L.rows - 1; gy += 2) {
-    const a = iso(L, 0, gy + 0.2);
-    const b = iso(L, 0, gy + 1.3);
-    const top = L.wall - 10;
-    const bot = L.wall - 36;
-    poly(ctx, [up(a, bot), up(b, bot), up(b, top), up(a, top)], '#fff5e0');
-    const a2 = iso(L, 0, gy + 0.3);
-    const b2 = iso(L, 0, gy + 1.2);
-    poly(ctx, [up(a2, bot + 2), up(b2, bot + 2), up(b2, top - 2), up(a2, top - 2)], winColor);
-    ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    const m = iso(L, 0, gy + 0.55);
-    ctx.fillRect(Math.round(m.x), Math.round(m.y - top + 3), 1, 8);
-  }
-  // навес у ларька
-  if (L.stage === 'kiosk') {
-    for (let i = 0; i < L.cols * 2; i++) {
-      const a = iso(L, i / 2, 0);
-      const b = iso(L, (i + 1) / 2, 0);
-      const hTop = L.wall - 2;
-      const hBot = L.wall - 14;
-      poly(ctx, [up(a, hBot), up(b, hBot), up(b, hTop), up(a, hTop)], i % 2 ? '#fff3df' : '#e0604f');
-    }
-  }
-  // вывеска на правой стене (текст по наклону стены)
-  const sx0 = 0.5;
-  const sx1 = L.cols - 0.5;
-  const sTop = L.stage === 'kiosk' ? L.wall + 18 : L.wall - 4;
-  const sBot = sTop - 13;
-  const a = iso(L, sx0, 0);
-  const b = iso(L, sx1, 0);
-  poly(ctx, [up(a, sBot), up(b, sBot), up(b, sTop), up(a, sTop)], THEMES[L.stage].sign, 'rgba(40,20,10,0.7)');
-  if (L.stage === 'kiosk') {
-    ctx.fillStyle = '#3f3a44';
-    ctx.fillRect(Math.round(a.x) + 6, Math.round(a.y - sBot), 2, sBot - L.wall + 2);
-    ctx.fillRect(Math.round(b.x) - 8, Math.round(b.y - sBot), 2, sBot - L.wall + 2);
-  }
-  ctx.save();
-  ctx.font = '8px "Press Start 2P", monospace';
-  ctx.textBaseline = 'alphabetic';
-  const slope = L.th / L.tw;
-  const textW = ctx.measureText(signText).width;
-  const mid = iso(L, (sx0 + sx1) / 2, 0);
-  const startX = mid.x - textW / 2;
-  const startY = mid.y - sBot - 3 - (textW / 2) * slope;
-  ctx.setTransform(1, slope, 0, 1, Math.round(startX), Math.round(startY));
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.fillText(signText, 1, 1);
-  ctx.fillStyle = T.signText;
-  ctx.fillText(signText, 0, 0);
-  ctx.restore();
-}
-
-function drawShelf(ctx: CanvasRenderingContext2D, L: Layout, i: number, pid: string, qty: number) {
-  const gx = i + 0.08;
-  const gy = 0.06;
-  const w = 0.84;
-  const d = 0.7;
-  const h = 36;
-  box(ctx, L, gx, gy, w, d, h, { top: '#c98d5a', left: '#a86d42', right: '#8a5532' });
-  const D = iso(L, gx, gy + d);
-  const C = iso(L, gx + w, gy + d);
-  const ux = C.x - D.x;
-  const uy = C.y - D.y;
-  const color = productById(pid).color;
-  const levels = [5, 16, 27];
-  // полки
-  ctx.strokeStyle = 'rgba(70,40,20,0.6)';
-  for (const lv of levels) {
-    ctx.beginPath();
-    ctx.moveTo(Math.round(D.x) + 0.5, Math.round(D.y - lv) + 0.5);
-    ctx.lineTo(Math.round(C.x) + 0.5, Math.round(C.y - lv) + 0.5);
-    ctx.stroke();
-  }
-  const perLevel = 6;
-  const shown = Math.min(qty, perLevel * levels.length);
-  for (let k = 0; k < shown; k++) {
-    const lv = levels[Math.floor(k / perLevel)];
-    const t = ((k % perLevel) + 0.6) / (perLevel + 0.2);
-    const px = Math.round(D.x + ux * t);
-    const py = Math.round(D.y + uy * t - lv);
-    ctx.fillStyle = 'rgba(40,20,10,0.55)';
-    ctx.fillRect(px - 2, py - 7, 4, 7);
-    ctx.fillStyle = color;
-    ctx.fillRect(px - 1, py - 6, 3, 6);
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.fillRect(px - 1, py - 6, 1, 2);
-  }
-  // ценник
-  const tag = { x: Math.round(D.x + ux * 0.5) - 5, y: Math.round(D.y + uy * 0.5) + 1 };
-  ctx.fillStyle = qty === 0 ? '#e0604f' : '#fff5e0';
-  ctx.fillRect(tag.x, tag.y - 4, 10, 6);
-  ctx.fillStyle = qty === 0 ? '#fff' : color === '#ffffff' ? '#9ab' : color;
-  ctx.fillRect(tag.x + 2, tag.y - 3, 6, 4);
-  if (qty === 0) {
-    ctx.fillStyle = '#e0604f';
-    ctx.fillRect(tag.x + 3, tag.y - 2, 4, 2);
-  }
-}
-
-function drawCounter(ctx: CanvasRenderingContext2D, L: Layout) {
-  const c = L.counter;
-  box(ctx, L, c.gx, c.gy, c.w, c.d, c.h, { top: '#d9a066', left: '#9c5f36', right: '#7d4a2a' });
-  // касса
-  const rx = L.stage === 'kiosk' ? c.gx + 0.35 : c.gx + 0.3;
-  box(ctx, L, rx, c.gy + 0.12, 0.45, 0.4, 8, { top: '#4a4f5c', left: '#3a3e49', right: '#2c2f38' }, c.h);
-  const scr = iso(L, rx + 0.2, c.gy + 0.12, c.h + 8);
-  ctx.fillStyle = '#8fe08a';
-  ctx.fillRect(Math.round(scr.x) - 3, Math.round(scr.y) - 3, 6, 3);
-}
-
-function drawFridge(ctx: CanvasRenderingContext2D, L: Layout, gx: number) {
-  box(ctx, L, gx + 0.1, 0.08, 0.8, 0.65, 46, { top: '#f2f5f8', left: '#dfe6ee', right: '#c3ccd8' });
-  const D = iso(L, gx + 0.1, 0.73);
-  const C = iso(L, gx + 0.9, 0.73);
-  poly(ctx, [{ x: D.x + 2, y: D.y - 6 }, { x: C.x - 2, y: C.y - 6 }, { x: C.x - 2, y: C.y - 40 }, { x: D.x + 2, y: D.y - 40 }], '#9fd4ea');
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
-  ctx.fillRect(Math.round(D.x) + 4, Math.round(D.y) - 36, 1, 18);
-}
-
-function drawPlant(ctx: CanvasRenderingContext2D, L: Layout, gx: number, gy: number) {
-  box(ctx, L, gx, gy, 0.4, 0.4, 9, { top: '#7a4a2c', left: '#c0643f', right: '#9e4f30' });
-  const s = iso(L, gx + 0.2, gy + 0.2, 9);
-  const leaf = (dx: number, dy: number, c: string) => {
-    ctx.fillStyle = c;
-    ctx.beginPath();
-    ctx.ellipse(s.x + dx, s.y + dy, 3, 6, dx / 10, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  leaf(-4, -6, '#4f8f3a');
-  leaf(4, -6, '#4f8f3a');
-  leaf(0, -9, '#6fb55a');
-}
-
-/* ---------- компонент ---------- */
 
 export function Scene({ state, storeId }: { state: GameState; storeId: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -528,7 +120,7 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
     nextCourier: -1,
   });
 
-  // Синхронизация акторов с очередью и новыми операциями
+  // Синхронизация персонажей с очередью и новыми операциями
   useEffect(() => {
     const f = fx.current;
     const L = makeLayout(state.stage);
@@ -539,7 +131,7 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
     const rebuild = f.store !== storeId || f.stage !== state.stage || fresh.length > 40;
     if (rebuild) {
       if (fresh.length > 40 && f.store === storeId) {
-        f.floaters.push({ s: { x: W / 2 - 40, y: 40 }, text: `+${fresh.length} ОПЕРАЦИЙ`, color: '#ffd75e', t: 0 });
+        f.floaters.push({ s: { x: L.vw / 2 - 50, y: 30 }, text: `+${fresh.length} ОПЕРАЦИЙ`, color: '#ffd75e', t: 0 });
       }
       f.store = storeId;
       f.stage = state.stage;
@@ -548,13 +140,14 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
       f.leaving = [];
       queue.forEach((c, i) => {
         const a = newCustomer(L, c, 0);
-        if (i < 6) {
+        if (i < QUEUE_VISIBLE) {
           a.state = 'queue';
-          a.pos = slot(L, i);
+          a.pos = L.slot(i);
+          a.slotIndex = i;
         } else {
           a.state = 'browse';
-          a.pos = spot(L, c.productId, c.id);
-          a.wait = 999999;
+          a.pos = L.spot(c.productId, c.id);
+          a.wait = 1e9;
         }
         a.path = [];
         f.actors.set(c.id, a);
@@ -572,7 +165,7 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
       f.actors.delete(id);
       const op = sales[k];
       if (!a) return;
-      if (removed.length > 14 && k >= 6) return; // при закрытии дня не устраиваем толпу
+      if (removed.length > 14 && k >= 7) return;
       a.state = 'leave';
       a.path = routeOut(L, a.pos);
       a.delay = removed.length > 1 ? k * 6 : 0;
@@ -582,30 +175,28 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
       if (op) {
         f.floaters.push(
           op.status === 'done'
-            ? { s: { x: head.x - 8, y: head.y - 30 }, text: `+${op.cashDelta}`, color: '#3f8f3a', t: -k * 6 }
-            : { s: { x: head.x - 10, y: head.y - 30 }, text: 'НЕТ!', color: '#d0453a', t: -k * 6 },
+            ? { s: { x: head.x - 10, y: head.y - 34 }, text: `+${op.cashDelta}`, color: '#7ee06a', t: -k * 6 }
+            : { s: { x: head.x - 12, y: head.y - 34 }, text: 'НЕТ!', color: '#ff6a5a', t: -k * 6 },
         );
       }
     });
 
-    // новые покупатели входят по очереди
     let k = 0;
     for (const c of queue) {
       if (!f.actors.has(c.id)) {
-        f.actors.set(c.id, newCustomer(L, c, k * 18));
+        f.actors.set(c.id, newCustomer(L, c, k * 16));
         k++;
       }
     }
     f.queueIds = queue.map((c) => c.id);
 
-    // курьеры с поставками
     let ci = 0;
     for (const op of fresh) {
       if (op.storeId !== storeId) continue;
       if (op.type === 'supply') {
         if (op.status === 'done') {
           const pid = op.lines[0].productId;
-          const target = L.stage === 'kiosk' ? { x: L.cols - 0.6, y: L.rows - 0.4 } : { x: L.pids.indexOf(pid) + 0.5, y: 1.15 };
+          const target = L.dropPoint(pid);
           f.couriers.push({
             id: f.nextCourier--,
             kind: 'courier',
@@ -621,19 +212,19 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
             productId: pid,
             qty: op.lines[0].qty,
             slotIndex: -1,
-            flip: false,
+            flip: true,
             moving: false,
             t: 0,
           });
           ci++;
         } else {
-          const s = iso(L, L.entrance.x, L.entrance.y);
-          f.floaters.push({ s: { x: s.x - 30, y: s.y - 30 }, text: 'НЕТ ДЕНЕГ', color: '#d0453a', t: 0 });
+          const s = iso(L, L.entrance.x - 1.2, L.entrance.y - 0.4);
+          f.floaters.push({ s: { x: s.x - 34, y: s.y - 34 }, text: 'НЕТ ДЕНЕГ', color: '#ff6a5a', t: 0 });
         }
       } else if (op.type === 'withdraw') {
-        f.floaters.push({ s: { x: W / 2 - 50, y: 34 }, text: `ВЛАДЕЛЕЦ +${op.ownerDelta}`, color: '#2f78b5', t: 0 });
+        f.floaters.push({ s: { x: L.vw / 2 - 60, y: 30 }, text: `ВЛАДЕЛЕЦ +${op.ownerDelta}`, color: '#7cc8f0', t: 0 });
       } else if (op.type === 'rent') {
-        f.floaters.push({ s: { x: 16, y: H - 20 }, text: `АРЕНДА ${op.cashDelta}`, color: '#d0453a', t: 0 });
+        f.floaters.push({ s: { x: 14, y: L.vh - 22 }, text: `АРЕНДА ${op.cashDelta}`, color: '#ff6a5a', t: 0 });
       }
     }
     if (f.couriers.length > 6) f.couriers.splice(0, f.couriers.length - 6);
@@ -660,11 +251,11 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
       const queue = s.queue.filter((c) => c.storeId === store.id);
       const servedToday = s.ops.filter((o) => o.day === s.day && o.type === 'sale' && o.storeId === store.id).length;
       const progress = servedToday + queue.length > 0 ? servedToday / (servedToday + queue.length) : 1;
-      const lit = Math.max(0, (progress - 0.55) / 0.45);
+      const evening = Math.max(0, Math.min(1, (progress - 0.35) / 0.65));
 
-      // --- логика акторов ---
+      /* ---------- логика ---------- */
       const qIndex = new Map(queue.map((c, i) => [c.id, i]));
-      const moveActor = (a: Actor) => {
+      const move = (a: Actor) => {
         a.moving = false;
         if (a.delay > 0) {
           a.delay--;
@@ -685,7 +276,6 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
         }
         a.t++;
       };
-
       for (const a of f.actors.values()) {
         const qi = qIndex.get(a.id) ?? 99;
         if (a.state === 'enter' && a.path.length === 0 && a.delay <= 0) {
@@ -694,22 +284,21 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
         }
         if (a.state === 'browse') {
           a.wait--;
-          if (a.wait <= 0 && qi < 6) {
+          if (a.wait <= 0 && qi < QUEUE_VISIBLE) {
             a.state = 'toQueue';
             a.slotIndex = qi;
-            a.path = routeToQueue(L, a.pos, slot(L, qi));
+            a.path = routeToQueue(L, a.pos, L.slot(qi));
           }
         }
         if (a.state === 'toQueue' && a.path.length === 0) a.state = 'queue';
-        if (a.state === 'queue') {
-          if (a.slotIndex !== qi && qi < 99) {
-            a.slotIndex = qi;
-            a.path = [slot(L, Math.min(qi, 5))];
-          }
+        if (a.state === 'queue' && a.slotIndex !== qi && qi < 99) {
+          a.slotIndex = qi;
+          a.path = [L.slot(Math.min(qi, QUEUE_VISIBLE - 1))];
         }
-        moveActor(a);
+        if (a.state === 'queue' && a.path.length === 0) a.flip = false;
+        move(a);
       }
-      for (const a of f.leaving) moveActor(a);
+      for (const a of f.leaving) move(a);
       f.leaving = f.leaving.filter((a) => a.path.length > 0);
       for (const a of f.couriers) {
         if (a.state === 'courierIn' && a.path.length === 0 && a.delay <= 0) {
@@ -717,52 +306,72 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
           a.wait = 18;
           a.carry = false;
           const p = iso(L, a.pos.x, a.pos.y);
-          f.floaters.push({
-            s: { x: p.x - 14, y: p.y - 34 },
-            text: `${a.auto ? 'АВТО ' : ''}+${a.qty}`,
-            color: a.auto ? '#d8742a' : '#2f78b5',
-            t: 0,
-          });
+          f.floaters.push({ s: { x: p.x - 16, y: p.y - 38 }, text: `${a.auto ? 'АВТО ' : ''}+${a.qty}`, color: a.auto ? '#ffb05a' : '#7cc8f0', t: 0 });
         }
-        if (a.state === 'courierDrop') {
-          a.wait--;
-          if (a.wait <= 0) {
-            a.state = 'courierOut';
-            a.path = routeOut(L, a.pos);
-          }
+        if (a.state === 'courierDrop' && --a.wait <= 0) {
+          a.state = 'courierOut';
+          a.path = routeOut(L, a.pos);
         }
-        moveActor(a);
+        move(a);
       }
       f.couriers = f.couriers.filter((a) => a.state !== 'courierOut' || a.path.length > 0);
 
-      // --- отрисовка ---
+      /* ---------- отрисовка ---------- */
+      if (canvas.width !== L.vw || canvas.height !== L.vh) {
+        canvas.width = L.vw;
+        canvas.height = L.vh;
+      }
+      const W = L.vw;
+      const H = L.vh;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      drawGround(ctx, L);
-      const signText = s.stage === 'kiosk' ? 'ЛАРЁК' : s.stage === 'shop' ? 'МАГАЗИН' : `СЕТЬ №${store.id.slice(1)}`;
-      drawRoom(ctx, L, signText, lit);
-
+      ctx.imageSmoothingEnabled = false;
       const items: { depth: number; draw: () => void }[] = [];
-      L.pids.forEach((pid, i) => {
-        items.push({ depth: i + 0.5 + 0.4, draw: () => drawShelf(ctx, L, i, pid, store.inventory[pid] ?? 0) });
-      });
-      const extraX = L.pids.length;
-      if (extraX < L.cols) {
-        if (s.stage === 'kiosk') items.push({ depth: extraX + 0.9, draw: () => drawPlant(ctx, L, extraX + 0.3, 0.3) });
-        else items.push({ depth: extraX + 0.9, draw: () => drawFridge(ctx, L, extraX) });
+      const lights: Light[] = [];
+      const kiosk = s.stage === 'kiosk';
+
+      if (kiosk) {
+        drawKioskSky(ctx, L, evening);
+        drawTreeBack(ctx, L, frame);
+        drawKioskGround(ctx, L);
+        const dp = kioskDepths();
+        items.push({ depth: dp.building, draw: () => drawKioskBuilding(ctx, L, store.inventory, evening, lights) });
+        items.push({ depth: dp.freezer, draw: () => drawFreezer(ctx, L) });
+        items.push({ depth: dp.vending, draw: () => drawVending(ctx, L, lights, evening) });
+        items.push({ depth: dp.gacha, draw: () => drawGacha(ctx, L) });
+        items.push({ depth: dp.pole, draw: () => drawPole(ctx, L) });
+        items.push({ depth: dp.lamp, draw: () => drawStreetLamp(ctx, L, lights, evening) });
+        items.push({ depth: dp.sign, draw: () => drawSign(ctx, L) });
+      } else {
+        drawBackdrop(ctx, L);
+        const signText = s.stage === 'shop' ? 'МАГАЗИН «У ДОМА»' : `«У ДОМА» №${store.id.slice(1)}`;
+        drawRoomShell(ctx, L, signText);
+        for (const fx2 of L.fixtures) {
+          const qty = store.inventory[fx2.pid] ?? 0;
+          items.push({
+            depth: fx2.gx + fx2.w / 2 + fx2.gy + fx2.d / 2,
+            draw: () => (fx2.kind === 'gondola' ? drawGondola(ctx, L, fx2, qty) : drawFridge(ctx, L, fx2, qty, evening)),
+          });
+        }
+        const c = L.counter;
+        items.push({ depth: c.gx + c.w / 2 + c.gy + c.d / 2, draw: () => drawCounter(ctx, L) });
+        items.push({
+          depth: L.cashier.x + L.cashier.y,
+          draw: () => drawPerson(ctx, iso(L, L.cashier.x, L.cashier.y), 9001, 0, false, { apron: s.stage === 'chain' ? '#d8473b' : '#5f8f4e' }),
+        });
+        items.push({ depth: 0.4 + L.rows - 0.7, draw: () => drawPlant(ctx, L, 0.15, L.rows - 0.95) });
+        const lastG = L.fixtures.filter((x) => x.kind === 'gondola').slice(-1)[0];
+        const cratesX = lastG ? lastG.gx + 1.25 : L.cols - 1.5;
+        if (cratesX + 0.9 < L.cols) items.push({ depth: cratesX + 0.45 + 0.45, draw: () => drawCrates(ctx, L, cratesX, 0.1) });
+        items.push({ depth: L.cols - 0.3 + 0.4, draw: () => drawPlant(ctx, L, L.cols - 0.55, 0.15, false) });
       }
-      if (s.stage !== 'kiosk') {
-        items.push({ depth: 0.2 + L.rows - 0.6, draw: () => drawPlant(ctx, L, 0.15, L.rows - 0.6) });
-      }
-      const c = L.counter;
-      items.push({ depth: c.gx + c.w / 2 + c.gy + c.d / 2, draw: () => drawCounter(ctx, L) });
-      items.push({ depth: L.cashier.x + L.cashier.y, draw: () => drawPerson(ctx, iso(L, L.cashier.x, L.cashier.y), 9001, 0, false, { apron: true }) });
 
       const all = [...f.actors.values(), ...f.leaving, ...f.couriers];
       for (const a of all) {
-        if (a.delay > 0 && a.state === 'enter') continue;
+        if (a.delay > 0 && (a.state === 'enter' || a.state === 'courierIn')) continue;
+        const alpha = edgeAlpha(L, a.pos);
+        if (alpha <= 0) continue;
         const screen = iso(L, a.pos.x, a.pos.y);
-        const offscreen = screen.x > W + 12 || screen.y > H + 30;
-        if (offscreen) continue;
+        const shopping = !kiosk && a.kind === 'customer' && (a.state === 'browse' || a.state === 'toQueue' || a.state === 'queue');
         items.push({
           depth: a.pos.x + a.pos.y,
           draw: () =>
@@ -770,54 +379,59 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
               bag: a.bag,
               carry: a.carry,
               flip: a.flip,
+              alpha,
+              basket: shopping,
               cap: a.kind === 'courier' ? (a.auto ? '#e8862e' : '#3b78c2') : undefined,
             }),
         });
       }
-      // деревья и фонарь снаружи
-      items.push({ depth: -2 + L.rows + 0.5, draw: () => drawTree(ctx, L, -1.1, L.rows - 0.6, frame) });
-      items.push({ depth: L.cols + 1.4 - 0.8, draw: () => drawTree(ctx, L, L.cols + 1.4, -0.8, frame) });
-      items.push({ depth: L.cols + 1.3 + L.rows + 0.2, draw: () => drawLamp(ctx, L, L.cols + 1.3, L.rows + 0.2, lit) });
 
       items.sort((a, b) => a.depth - b.depth);
       for (const it of items) it.draw();
+
+      if (!kiosk) drawLamps(ctx, L, evening);
 
       // пузырь над первым в очереди
       const head = queue[0] ? f.actors.get(queue[0].id) : undefined;
       if (head && head.state === 'queue' && head.path.length === 0) {
         const p = productById(head.productId);
         const sp = iso(L, head.pos.x, head.pos.y);
-        const bx = Math.round(sp.x) - 12;
-        const by = Math.round(sp.y) - 46;
-        ctx.fillStyle = 'rgba(52,32,20,0.75)';
-        ctx.fillRect(bx - 1, by - 1, 26, 16);
+        const bx = Math.round(sp.x) - 13;
+        const by = Math.round(sp.y) - 48;
+        ctx.fillStyle = 'rgba(40,24,16,0.85)';
+        ctx.fillRect(bx - 1, by - 1, 28, 17);
         ctx.fillStyle = '#fffaf0';
-        ctx.fillRect(bx, by, 24, 14);
-        ctx.fillRect(bx + 10, by + 14, 4, 2);
-        ctx.fillRect(bx + 11, by + 16, 2, 1);
+        ctx.fillRect(bx, by, 26, 15);
+        ctx.fillRect(bx + 10, by + 15, 5, 2);
+        ctx.fillRect(bx + 11, by + 17, 3, 1);
         ctx.fillStyle = p.color === '#ffffff' ? '#c9d6e3' : p.color;
-        ctx.fillRect(bx + 3, by + 3, 8, 8);
-        ctx.fillStyle = 'rgba(52,32,20,0.6)';
-        ctx.strokeRect(bx + 3.5, by + 3.5, 7, 7);
+        ctx.fillRect(bx + 3, by + 3, 9, 9);
+        ctx.strokeStyle = 'rgba(40,24,16,0.6)';
+        ctx.strokeRect(bx + 3.5, by + 3.5, 8, 8);
         ctx.fillStyle = '#3b2a20';
         ctx.font = '8px "Press Start 2P", monospace';
         ctx.textBaseline = 'top';
-        ctx.fillText(`${head.qty}`, bx + 14, by + 4);
+        ctx.fillText(`${head.qty}`, bx + 15, by + 4);
         if ((store.inventory[head.productId] ?? 0) < head.qty) {
-          ctx.fillStyle = '#e0604f';
-          ctx.fillRect(bx + 22, by - 5, 4, 9);
-          ctx.fillRect(bx + 22, by + 6, 4, 3);
+          ctx.fillStyle = '#e0473a';
+          ctx.fillRect(bx + 24, by - 6, 4, 10);
+          ctx.fillRect(bx + 24, by + 6, 4, 3);
         }
       }
 
-      // вечернее освещение
-      if (progress > 0.5) {
-        ctx.fillStyle = `rgba(255,140,60,${Math.min(0.16, (progress - 0.5) * 0.4)})`;
-        ctx.fillRect(0, 0, W, H);
-      }
-      if (lit > 0.5) {
-        ctx.fillStyle = `rgba(40,30,90,${(lit - 0.5) * 0.3})`;
-        ctx.fillRect(0, 0, W, H);
+      // сумерки и свет
+      if (kiosk) {
+        if (evening > 0.05) {
+          ctx.fillStyle = `rgba(20,24,70,${evening * 0.38})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+        for (const l of lights) glow(ctx, l.x, l.y, l.r, l.color, l.a);
+      } else {
+        if (evening > 0.05) {
+          ctx.fillStyle = `rgba(30,20,50,${evening * 0.18})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+        drawVignette(ctx, L, evening);
       }
 
       // всплывающие надписи
@@ -829,8 +443,8 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
         if (fl.t < 0) continue;
         const y = fl.s.y - fl.t * 0.45;
         ctx.globalAlpha = Math.max(0, 1 - fl.t / 55);
-        ctx.fillStyle = '#fffaf0';
-        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.fillText(fl.text, Math.round(fl.s.x) + dx, Math.round(y) + dy);
+        ctx.fillStyle = '#20140e';
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) ctx.fillText(fl.text, Math.round(fl.s.x) + dx, Math.round(y) + dy);
         ctx.fillStyle = fl.color;
         ctx.fillText(fl.text, Math.round(fl.s.x), Math.round(y));
         ctx.globalAlpha = 1;
@@ -843,33 +457,10 @@ export function Scene({ state, storeId }: { state: GameState; storeId: string })
   return (
     <canvas
       ref={canvasRef}
-      width={W}
-      height={H}
-      className="block h-auto w-full [image-rendering:pixelated]"
-      aria-label="Изометрическая сцена магазина: стеллажи с остатками, очередь покупателей, поставки"
+      width={496}
+      height={279}
+      className="block aspect-video h-auto w-full [image-rendering:pixelated]"
+      aria-label="Пиксельная сцена: магазин, стеллажи с остатками, покупатели, поставки"
     />
   );
-}
-
-function newCustomer(L: Layout, c: Customer, delay: number): Actor {
-  const target = spot(L, c.productId, c.id);
-  return {
-    id: c.id,
-    kind: 'customer',
-    look: c.look,
-    pos: { ...L.entrance },
-    path: routeToShelf(L, L.entrance, target),
-    state: 'enter',
-    wait: 0,
-    delay,
-    bag: null,
-    carry: false,
-    auto: false,
-    productId: c.productId,
-    qty: c.qty,
-    slotIndex: -1,
-    flip: false,
-    moving: false,
-    t: 0,
-  };
 }

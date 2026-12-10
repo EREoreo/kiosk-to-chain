@@ -91,7 +91,7 @@ export function StockTab({ state, storeId, dispatch }: { state: GameState; store
                   <td className="num hidden md:table-cell">{sold7[p.id] ?? 0}</td>
                   <td>
                     <div className="flex flex-wrap items-center gap-1">
-                      <Btn data-tut={p.id === 'water' ? 'order-water' : undefined} className="!px-2 !py-1 !text-[8px]" onClick={() => dispatch({ type: 'supply', storeId, productId: p.id, qty: 10 })}>+10</Btn>
+                      <Btn data-tut={`order-${p.id}`} className="!px-2 !py-1 !text-[8px]" onClick={() => dispatch({ type: 'supply', storeId, productId: p.id, qty: 10 })}>+10</Btn>
                       <NumberField
                         ariaLabel={`Количество ${p.name}`}
                         value={qty}

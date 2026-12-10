@@ -14,7 +14,7 @@ import { ReportTab } from './tabs/ReportTab';
 import { AutomationTab } from './tabs/AutomationTab';
 import { AdaptationTab } from './tabs/AdaptationTab';
 import { GrowthTab } from './tabs/GrowthTab';
-import { TutorialCard, useTutorial, type Tab } from './Tutorial';
+import { TutorialOverlay, useTutorial, type Tab } from './Tutorial';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'stock', label: 'Склад' },
@@ -56,7 +56,7 @@ function GameView({ state, dispatch }: { state: GameState; dispatch: (a: Action)
   const [withdrawAmount, setWithdrawAmount] = useState(1000);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [toast, setToast] = useState(state.notice);
-  const { current: tutStep } = useTutorial(state, tab, dispatch);
+  const { current: tutStep, finished: tutFinished } = useTutorial(state, tab, setTab, dispatch);
 
   // Сохраняем прогресс после каждого изменения (с небольшой задержкой)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -158,9 +158,9 @@ function GameView({ state, dispatch }: { state: GameState; dispatch: (a: Action)
           <div className="relative">
             <Scene state={state} storeId={store.id} />
             <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-2 sm:p-3">
-              <span className="pixel-box !rounded-sm px-2 py-1 font-pixel text-[8px] sm:text-[9px]">{store.name}</span>
+              <span className={`pixel-box !rounded-sm px-2 py-1 font-pixel text-[8px] sm:text-[9px] ${state.stores.length > 1 ? 'hidden sm:inline' : ''}`}>{store.name}</span>
               {state.stores.length > 1 && (
-                <span className="pointer-events-auto">
+                <span className="pointer-events-auto ml-auto">
                   <Select ariaLabel="Магазин" value={store.id} onChange={setStoreId} options={state.stores.map((s) => ({ value: s.id, label: s.name }))} />
                 </span>
               )}
@@ -277,13 +277,13 @@ function GameView({ state, dispatch }: { state: GameState; dispatch: (a: Action)
         </div>
       </div>
 
-      <TutorialCard state={state} current={tutStep} setTab={setTab} dispatch={dispatch} />
+      <TutorialOverlay state={state} current={tutStep} finished={tutFinished} dispatch={dispatch} />
 
       {toast && (
         <div
           key={toast.id}
           role="status"
-          className={`pop pixel-box fixed inset-x-3 top-4 z-50 mx-auto max-w-xl px-4 py-3 text-sm ${
+          className={`pop pixel-box fixed inset-x-3 top-4 z-[70] mx-auto max-w-xl px-4 py-3 text-sm ${
             toast.kind === 'error' ? '!bg-[#fde6df] text-bad' : toast.kind === 'success' ? '!bg-[#e6f4d9] text-good' : ''
           }`}
           onClick={() => setToast(undefined)}
