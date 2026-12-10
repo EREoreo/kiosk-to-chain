@@ -1,58 +1,77 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-@theme {
+:root {
   --font-pixel: "Press Start 2P", ui-monospace, monospace;
   --font-mono: "PT Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --color-ink: #14142b;
-  --color-panel: #222034;
-  --color-panel2: #2d2a48;
-  --color-line: #45436b;
-  --color-cream: #f4ead5;
-  --color-muted: #a7a3c2;
-  --color-gold: #fbf236;
-  --color-good: #99e550;
-  --color-bad: #d95763;
-  --color-auto: #df7126;
-  --color-sky: #5fcde4;
-  --color-violet: #76428a;
+  --color-ink: #f6ead2;
+  --color-panel: #fffaf0;
+  --color-panel2: #f3e2c2;
+  --color-line: #c9a274;
+  --color-cream: #3b2a20;
+  --color-muted: #8a6d55;
+  --color-gold: #e0802e;
+  --color-good: #4f9a3a;
+  --color-bad: #cf4a3c;
+  --color-auto: #e07b2c;
+  --color-sky: #3a86c2;
+  --color-violet: #8a5fb0;
 }
 
 html, body { background: var(--color-ink); }
-body { font-family: var(--font-mono); color: var(--color-cream); }
+body {
+  font-family: var(--font-mono);
+  color: var(--color-cream);
+  background:
+    radial-gradient(circle at 1px 1px, rgba(90,59,40,.08) 1px, transparent 0) 0 0 / 12px 12px,
+    linear-gradient(#f9eed8, #f1e0c0);
+  min-height: 100vh;
+}
 
-/* Пиксельная рамка: «ступенчатые» углы без скруглений */
+/* Игровая панель: бумага с коричневой пиксельной рамкой и тенью-ступенькой */
 .pixel-box {
   background: var(--color-panel);
-  box-shadow:
-    0 -4px 0 0 var(--color-line),
-    0 4px 0 0 var(--color-line),
-    -4px 0 0 0 var(--color-line),
-    4px 0 0 0 var(--color-line),
-    0 8px 0 0 rgba(0,0,0,.35);
+  border: 3px solid #5a3b28;
+  box-shadow: inset 0 0 0 3px #fff3dc, 0 6px 0 0 rgba(90,59,40,.35);
+  border-radius: 4px;
+}
+.wood {
+  background:
+    repeating-linear-gradient(0deg, rgba(0,0,0,.06) 0 2px, transparent 2px 9px),
+    linear-gradient(#b8794a, #9c6137);
+  border: 3px solid #5a3b28;
+  box-shadow: inset 0 3px 0 rgba(255,255,255,.25), 0 6px 0 rgba(90,59,40,.35);
+  color: #fff6e3;
+  border-radius: 4px;
 }
 .pixel-btn {
+  border: 3px solid #5a3b28;
+  border-radius: 4px;
   font-family: var(--font-pixel);
   font-size: 10px;
   line-height: 1.4;
   padding: 10px 12px;
-  box-shadow: inset -3px -3px 0 0 rgba(0,0,0,.35), inset 3px 3px 0 0 rgba(255,255,255,.25);
+  box-shadow: inset -3px -3px 0 0 rgba(0,0,0,.18), inset 3px 3px 0 0 rgba(255,255,255,.35), 0 4px 0 0 #5a3b28;
   transition: transform .05s;
   cursor: pointer;
   user-select: none;
 }
-.pixel-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 3px 3px 0 0 rgba(0,0,0,.35); }
+.pixel-btn:active:not(:disabled) { transform: translateY(4px); box-shadow: inset 3px 3px 0 0 rgba(0,0,0,.2); }
+.pixel-btn:hover:not(:disabled) { filter: brightness(1.06); }
 .pixel-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 .pixel-input {
-  background: var(--color-ink);
+  background: #fffdf7;
   border: 2px solid var(--color-line);
+  border-radius: 3px;
   padding: 6px 8px;
   color: var(--color-cream);
   font-family: var(--font-mono);
   font-size: 14px;
   min-width: 0;
 }
-.pixel-input:focus { outline: 2px solid var(--color-gold); outline-offset: 0; }
+.pixel-input:focus { outline: 3px solid var(--color-gold); outline-offset: 0; }
 
 .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .data-table th {
@@ -63,7 +82,8 @@ body { font-family: var(--font-mono); color: var(--color-cream); }
   padding: 8px 6px; white-space: nowrap;
 }
 .data-table td { padding: 6px; border-top: 1px solid var(--color-line); vertical-align: top; }
-.data-table tr.clickable:hover td { background: rgba(255,255,255,.04); cursor: pointer; }
+.data-table tr.clickable:hover td { background: rgba(224,128,46,.08); cursor: pointer; }
+.data-table tbody tr:nth-child(even) td { background: rgba(243,226,194,.35); }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .scroll-thin::-webkit-scrollbar { height: 8px; width: 8px; }
@@ -73,3 +93,13 @@ body { font-family: var(--font-mono); color: var(--color-cream); }
 .pop { animation: pop .18s steps(3) both; }
 @keyframes blink { 50% { opacity: .35 } }
 .blink { animation: blink 1s steps(2) infinite; }
+
+/* Подсветка цели обучения */
+.tut-target {
+  position: relative;
+  z-index: 30;
+  outline: 4px solid #e0802e !important;
+  outline-offset: 3px;
+  animation: tutpulse 1s steps(2) infinite;
+}
+@keyframes tutpulse { 50% { outline-color: #ffd75e; } }

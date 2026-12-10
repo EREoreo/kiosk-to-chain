@@ -36,7 +36,7 @@ export function AutomationTab({ state, dispatch }: { state: GameState; dispatch:
           <span className="self-center">→ заказать</span>
           <NumberField ariaLabel="Количество" value={orderQty} min={1} onCommit={setOrderQty} className="!w-16" />
           <span className="self-center">шт.</span>
-          <Btn tone="orange" disabled={state.rules.length >= cfg.maxRules} onClick={() => dispatch({ type: 'addRule', storeId, productId, threshold, orderQty })}>
+          <Btn data-tut="add-rule" tone="orange" disabled={state.rules.length >= cfg.maxRules} onClick={() => dispatch({ type: 'addRule', storeId, productId, threshold, orderQty })}>
             Добавить
           </Btn>
         </div>

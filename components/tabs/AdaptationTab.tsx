@@ -132,8 +132,8 @@ function HistoryChart({ history, productIds }: { history: { day: number; factors
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="График множителей спроса по дням">
         {[0.5, 1, 1.5, 2].map((v) => (
           <g key={v}>
-            <line x1={pad} x2={W - pad} y1={y(v)} y2={y(v)} stroke={v === 1 ? '#a7a3c2' : '#45436b'} strokeDasharray={v === 1 ? '' : '4 4'} />
-            <text x={4} y={y(v) + 4} fontSize="10" fill="#a7a3c2">
+            <line x1={pad} x2={W - pad} y1={y(v)} y2={y(v)} stroke={v === 1 ? '#8a6d55' : '#d8bf98'} strokeDasharray={v === 1 ? '' : '4 4'} />
+            <text x={4} y={y(v) + 4} fontSize="10" fill="#8a6d55">
               ×{v}
             </text>
           </g>
@@ -148,10 +148,10 @@ function HistoryChart({ history, productIds }: { history: { day: number; factors
             points={history.map((h, i) => `${x(i)},${y(h.factors[pid] ?? 1)}`).join(' ')}
           />
         ))}
-        <text x={pad} y={H - 6} fontSize="10" fill="#a7a3c2">
+        <text x={pad} y={H - 6} fontSize="10" fill="#8a6d55">
           день {history[0].day}
         </text>
-        <text x={W - pad} y={H - 6} fontSize="10" fill="#a7a3c2" textAnchor="end">
+        <text x={W - pad} y={H - 6} fontSize="10" fill="#8a6d55" textAnchor="end">
           день {history[history.length - 1].day}
         </text>
       </svg>

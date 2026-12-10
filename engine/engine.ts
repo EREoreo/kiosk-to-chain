@@ -76,6 +76,7 @@ export function createGame(seed: number = Math.floor(Math.random() * 2 ** 31)): 
     queue: [],
     nextCustomerId: 1,
     dayStats: {},
+    tutorial: { done: [], skipped: false },
   };
   pushOp(s, {
     type: 'start',
@@ -535,6 +536,9 @@ export type Action =
   | { type: 'resetAdaptation' }
   | { type: 'setAdaptation'; alpha?: number; strength?: number }
   | { type: 'newGame' }
+  | { type: 'tutorialDone'; id: string }
+  | { type: 'tutorialSkip' }
+  | { type: 'tutorialRestart' }
   | { type: 'load'; state: GameState };
 
 export function reduce(state: GameState, action: Action): GameState {
@@ -599,6 +603,17 @@ export function reduce(state: GameState, action: Action): GameState {
     case 'resetAdaptation':
       resetAdaptation(s);
       notify(s, 'Адаптация сброшена: спрос вернулся к базовому. Прошлые операции не изменились.', 'info');
+      break;
+    case 'tutorialDone': {
+      const tut = (s.tutorial ??= { done: [], skipped: false });
+      if (!tut.done.includes(action.id)) tut.done.push(action.id);
+      break;
+    }
+    case 'tutorialSkip':
+      s.tutorial = { done: s.tutorial?.done ?? [], skipped: true };
+      break;
+    case 'tutorialRestart':
+      s.tutorial = { done: [], skipped: false };
       break;
     case 'setAdaptation':
       if (action.alpha !== undefined) s.adaptation.alpha = Math.min(1, Math.max(0.05, action.alpha));

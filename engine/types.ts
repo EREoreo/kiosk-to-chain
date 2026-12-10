@@ -130,4 +130,6 @@ export interface GameState {
   nextCustomerId: number;
   dayStats: Record<string, Record<string, DayStat>>;
   notice?: Notice;
+  /** Прогресс обучения: id пройденных шагов. Нет поля — старое сохранение. */
+  tutorial?: { done: string[]; skipped: boolean };
 }
